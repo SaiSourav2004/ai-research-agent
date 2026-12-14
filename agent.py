@@ -73,8 +73,14 @@ def generate_with_fallback(contents: list, config: types.GenerateContentConfig):
 
 
 # Main orchestrator: runs the Observe-Act-Decide loop with guardrails and state tracking
-def run_research_agent(user_query: str, max_steps: int = 6) -> dict:
+def run_research_agent(user_query: str, max_steps: int = 6, on_step=None) -> dict:
     """Runs the Observe-Act-Decide loop with URL deduplication and guaranteed report synthesis."""
+
+    # Helper to log to terminal AND stream live updates to a UI callback if provided
+    def emit(msg: str):
+        print(msg)
+        if on_step:
+            on_step(msg)
 
     # Config A (Research Mode): tools enabled, auto-execution disabled so our loop stays in control
     tool_config = types.GenerateContentConfig(
@@ -84,7 +90,7 @@ def run_research_agent(user_query: str, max_steps: int = 6) -> dict:
         temperature=0.2,
     )
 
-    # Config B (Synthesis Mode): NO tools attached, forcing Gemini to output text (fixes the None bug)
+    # Config B (Synthesis Mode): NO tools attached, forcing Gemini to output text
     synthesis_config = types.GenerateContentConfig(
         system_instruction=SYSTEM_PROMPT,
         temperature=0.2,
@@ -102,18 +108,18 @@ def run_research_agent(user_query: str, max_steps: int = 6) -> dict:
     visited_urls = set()
     steps_log = []
 
-    print(f"\n[Agent Started] Topic: '{user_query}' (Max Steps: {max_steps})\n")
+    emit(f"Starting research on: '{user_query}' (Max steps: {max_steps})")
 
     # Main Observe-Act-Decide loop bounded by max_steps to prevent infinite loops
     for step in range(1, max_steps + 1):
-        print(f"--- Step {step}/{max_steps}: Thinking ---")
+        emit(f"Step {step}/{max_steps}: Thinking...")
 
         # 1. DECIDE: Send conversation history to Gemini and get its next decision
         response = generate_with_fallback(contents=messages, config=tool_config)
 
         # Guard against an empty API response before accessing candidates[0]
         if not response.candidates:
-            print("  [Warning] Gemini returned an empty response. Stopping loop.")
+            emit("Warning: Gemini returned an empty response. Stopping loop.")
             break
 
         # 2. RECORD: Append Gemini's raw response (tool requests or text) to conversation history
@@ -128,7 +134,7 @@ def run_research_agent(user_query: str, max_steps: int = 6) -> dict:
             for call in response.function_calls:
                 tool_name = call.name
                 tool_args = dict(call.args or {})
-                print(f"  -> [Action] `{tool_name}` | Args: {tool_args}")
+                emit(f"Action: `{tool_name}` | Args: `{tool_args}`")
 
                 # Deterministic Guardrail: prevent scraping the exact same URL twice
                 if tool_name == "read_webpage":
@@ -158,7 +164,7 @@ def run_research_agent(user_query: str, max_steps: int = 6) -> dict:
                 else:
                     observation = f"Error: Unknown tool '{tool_name}'."
 
-                # Record a structured audit log entry for debugging and our future Streamlit UI
+                # Record a structured audit log entry for debugging and our Streamlit UI
                 steps_log.append(
                     {
                         "step": step,
@@ -167,7 +173,7 @@ def run_research_agent(user_query: str, max_steps: int = 6) -> dict:
                         "chars_returned": len(observation),
                     }
                 )
-                print(f"  <- [Observe] {len(observation)} chars returned")
+                emit(f"Observe: `{tool_name}` returned {len(observation):,} characters")
 
                 # Package the tool output as a Gemini FunctionResponse part
                 tool_response_parts.append(
@@ -187,7 +193,7 @@ def run_research_agent(user_query: str, max_steps: int = 6) -> dict:
 
         # 4. STOP CONDITION: No tool calls means Gemini finished researching and wrote the final report
         else:
-            print("\n[Agent Finished] Research complete!\n")
+            emit("Research complete! Rendering final report...")
             return {
                 "report": response.text or "No report text returned.",
                 "visited_urls": sorted(visited_urls),
@@ -195,7 +201,7 @@ def run_research_agent(user_query: str, max_steps: int = 6) -> dict:
             }
 
     # 5. FORCED SYNTHESIS: If the agent hits max_steps, switch to tool-free synthesis_config
-    print("\n[Agent Stopped] Reached max_steps limit. Forcing final synthesis...\n")
+    emit("Reached max_steps limit. Synthesizing final report...")
     messages.append(
         types.Content(
             role="user",
@@ -215,7 +221,6 @@ def run_research_agent(user_query: str, max_steps: int = 6) -> dict:
         "visited_urls": sorted(visited_urls),
         "steps_log": steps_log,
     }
-
 
 # Test block: only runs when executing `uv run agent.py` directly (skipped when imported by app.py)
 if __name__ == "__main__":

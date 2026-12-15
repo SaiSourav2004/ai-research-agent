@@ -1,0 +1,8 @@
+# Streamlit visual theme configuration (midnight slate palette with indigo accent)
+[theme]
+base = "dark"
+primaryColor = "#6366F1"
+backgroundColor = "#0B1120"
+secondaryBackgroundColor = "#111827"
+textColor = "#F1F5F9"
+font = "sans serif"

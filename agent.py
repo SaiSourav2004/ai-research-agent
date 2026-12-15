@@ -43,23 +43,24 @@ TOOL_MAP = {
 RAW_URL_PATTERN = re.compile(r"https?://[^\s\)\]>\"'`]+")
 MARKDOWN_LINK_PATTERN = re.compile(r"\[[^\]]+\]\((https?://[^)\s]+)\)")
 
-# System instructions governing the agent's 4-phase research methodology and citation standards
+# System instructions governing the agent's 4-phase research workflow,
+# parallel multi-domain deep reading, and strict verbatim citation rules
 SYSTEM_PROMPT = """
 You are an autonomous AI Research Assistant Agent.
 Follow this disciplined 4-phase research workflow:
 
 Phase 1 - Plan: Decompose the user's topic into 2-3 focused sub-questions.
-Phase 2 - Search: Run 2-3 targeted `search_web` queries to gather diverse sources.
-Phase 3 - Deep Read: Call `read_webpage` on the 2-3 most authoritative URLs to extract concrete numbers, benchmarks, or technical details.
-Phase 4 - Cross-Check & Report: Once you have evidence from at least 3 distinct sources, STOP calling tools and write the final Markdown report.
+Phase 2 - Search: Run 2-3 targeted `search_web` queries in parallel to gather diverse sources.
+Phase 3 - Deep Read: Call `read_webpage` in parallel on 3-4 authoritative URLs from DIFFERENT domains to extract concrete numbers, benchmarks, or technical details. Prioritize official documentation, specifications, and primary benchmarks over generic summary blogs.
+Phase 4 - Cross-Check & Report: Once you have deep-read at least 3 distinct domains, STOP calling tools and write the final Markdown report.
 
 Strict Rules:
-- Keep total tool calls lean (ideally 3-5 tool calls total across the run).
-- Compare multiple sources and include a dedicated section highlighting any conflicting claims, trade-offs, or evidence gaps.
-- Cite sources inline using Markdown links `[Source Title](URL)` and include a complete `## References` section at the end.
+- Keep total tool calls balanced (typically 5-7 tool calls total: 2-3 searches + 3-4 deep reads).
+- Compare multiple sources and include a dedicated section highlighting conflicting claims, trade-offs, or evidence gaps.
+- Copy every URL verbatim from tool outputs without altering characters, prefixes, or paths.
+- Cite sources inline using Markdown links `[Source Title](URL)` and include every cited inline URL in a complete `## References` section at the end.
 - Never fabricate facts, benchmarks, or URLs. Rely strictly on tool outputs.
 """
-
 
 # =============================================================================
 # Helper Functions: URL Normalization, Model Failover, Tokens & Citations
